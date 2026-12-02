@@ -3,7 +3,7 @@
  *
  * Provides the UI with:
  *  - Live telemetry values from the Zustand store
- *  - Derived flags (isGuestNearFront, isGuestNearSide, isConnected, etc.)
+ *  - Derived flags (isGuestNearLeft, isGuestNearCenter, isGuestNearRight, isConnected, etc.)
  *  - Formatted display strings
  *
  * The UI imports this hook; it never imports the store or service directly.
@@ -12,18 +12,20 @@
 import { useState, useEffect } from 'react';
 import { usePorchStore } from '@/store/porchStore';
 import { GUEST_ALERT_THRESHOLD_CM } from '@/constants';
-import type { MqttConnectionStatus, PorchTelemetry, SystemMode } from '@/types';
+import type { MqttConnectionStatus, PorchTelemetry } from '@/types';
 
 export interface PorchTelemetryHook {
   // Raw telemetry
   telemetry: PorchTelemetry;
 
   // Derived booleans
-  isConnected:      boolean;
-  isDeviceOnline:   boolean;
-  isGuestNearFront: boolean;
-  isGuestNearSide:  boolean;
-  isNight:          boolean;
+  isConnected:       boolean;
+  isDeviceOnline:    boolean;
+  isGuestNearLeft:   boolean;
+  isGuestNearCenter: boolean;
+  isGuestNearRight:  boolean;
+  isAnyGuestNear:    boolean;
+  isNight:           boolean;
 
   // Connection
   connectionStatus: MqttConnectionStatus;
@@ -31,14 +33,20 @@ export interface PorchTelemetryHook {
   lastUpdated:      Date | null;
 
   // Formatted strings for display
-  frontDistLabel: string;
-  sideDistLabel:  string;
-  lightLabel:     string;
-  modeLabel:      string;
-  alertLabel:     string;
-  envIcon:        string;
-  envLabel:       string;
-  envSubtitle:    string;
+  leftDistLabel:    string;
+  centerDistLabel:  string;
+  rightDistLabel:   string;
+  detectedZones:    string[];
+  lightLabel:       string;
+  modeLabel:        string;
+  alertLabel:       string;
+  envIcon:          string;
+  envLabel:         string;
+  envSubtitle:      string;
+}
+
+function formatDistanceLabel(distance: number): string {
+  return distance >= 0 && distance < 999 ? `${distance} cm` : 'Clear';
 }
 
 export function usePorchTelemetry(): PorchTelemetryHook {
@@ -65,35 +73,48 @@ export function usePorchTelemetry(): PorchTelemetryHook {
     isConnected && lastUpdated && (now - lastUpdated.getTime()) < 3500
   );
 
-  const frontDist        = telemetry?.dist_front ?? -1;
-  const sideDist         = telemetry?.dist_side ?? -1;
+  const leftDist   = telemetry?.dist_left ?? -1;
+  const centerDist = telemetry?.dist_center ?? telemetry?.dist_front ?? -1;
+  const rightDist  = telemetry?.dist_right ?? -1;
 
-  // Guest alert triggers only if distance is positive, valid, and within threshold
-  const isGuestNearFront = frontDist > 0 && frontDist <= thresholdDist;
-  const isGuestNearSide  = sideDist > 0 && sideDist <= thresholdDist;
+  // Match ESP32 firmware detection rule: valid distance >= 2 cm and within threshold
+  const isGuestNearLeft   = leftDist >= 2 && leftDist <= thresholdDist;
+  const isGuestNearCenter = centerDist >= 2 && centerDist <= thresholdDist;
+  const isGuestNearRight  = rightDist >= 2 && rightDist <= thresholdDist;
+  const isAnyGuestNear    = isGuestNearLeft || isGuestNearCenter || isGuestNearRight;
+
+  const detectedZones: string[] = [];
+  if (isGuestNearLeft)   detectedZones.push('Left');
+  if (isGuestNearCenter) detectedZones.push('Center');
+  if (isGuestNearRight)  detectedZones.push('Right');
 
   const isNight          = Boolean(telemetry?.is_night);
 
-  const frontDistLabel = frontDist > 0 && frontDist < 999 ? `${frontDist} cm` : 'Clear (> 2m)';
-  const sideDistLabel  = sideDist > 0 && sideDist < 999 ? `${sideDist} cm` : 'Clear (> 2m)';
-  const lightLabel     = `${telemetry?.light_val ?? 0}`;
-  const modeLabel      = telemetry?.mode ?? 'AUTO';
-  const alertLabel     = 'GUEST!';
-  const envIcon        = isNight ? '🌙' : '☀️';
-  const envLabel       = isNight ? 'Night' : 'Day';
-  const envSubtitle    = `LDR: ${telemetry?.light_val ?? 0} (Batas: ${savedConfig?.threshold_light ?? 400})`;
+  const leftDistLabel    = formatDistanceLabel(leftDist);
+  const centerDistLabel  = formatDistanceLabel(centerDist);
+  const rightDistLabel   = formatDistanceLabel(rightDist);
+  const lightLabel       = `${telemetry?.light_val ?? 0}`;
+  const modeLabel        = telemetry?.mode ?? 'AUTO';
+  const alertLabel       = 'GUEST!';
+  const envIcon          = isNight ? '🌙' : '☀️';
+  const envLabel         = isNight ? 'Night' : 'Day';
+  const envSubtitle      = `LDR: ${telemetry?.light_val ?? 0} (Batas: ${savedConfig?.threshold_light ?? 400})`;
 
   return {
     telemetry,
     isConnected,
     isDeviceOnline,
-    isGuestNearFront,
-    isGuestNearSide,
+    isGuestNearLeft,
+    isGuestNearCenter,
+    isGuestNearRight,
+    isAnyGuestNear,
     connectionStatus,
     errorMessage,
     lastUpdated,
-    frontDistLabel,
-    sideDistLabel,
+    leftDistLabel,
+    centerDistLabel,
+    rightDistLabel,
+    detectedZones,
     lightLabel,
     modeLabel,
     alertLabel,

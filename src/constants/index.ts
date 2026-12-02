@@ -26,13 +26,16 @@ export const TOPICS = {
 // Lets you preview the UI without a live MQTT connection.
 // ─────────────────────────────────────────────────────────────────────────────
 export const DEFAULT_TELEMETRY: PorchTelemetry = {
-  dist_front: 45,
-  dist_side:  120,
-  light_val:  800,
-  is_night:   true,
-  mode:       'AUTO',
-  relay_on:   true,
-  buzzer_on:  false,
+  dist_left:   120,
+  dist_center: 45,
+  dist_right:  140,
+  dist_front:  45,
+  dist_side:   120,
+  light_val:   800,
+  is_night:    true,
+  mode:        'AUTO',
+  relay_on:    true,
+  buzzer_on:   false,
 };
 
 // ─────────────────────────────────────────────────────────────────────────────

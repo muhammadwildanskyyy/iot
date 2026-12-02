@@ -235,7 +235,7 @@ const SettingsScreen: React.FC = () => {
             className="text-xs mb-4"
             style={{ color: colors.textMuted }}
           >
-            Alert when object is closer than this value
+            Alert when object is closer than this value (Left, Center & Right sensors)
           </Text>
 
           <Slider

@@ -48,11 +48,14 @@ const DashboardScreen: React.FC = () => {
     connectionStatus,
     isDeviceOnline,
     errorMessage,
-    isGuestNearFront,
-    isGuestNearSide,
-    frontDistLabel,
-    sideDistLabel,
-    lightLabel,
+    isGuestNearLeft,
+    isGuestNearCenter,
+    isGuestNearRight,
+    isAnyGuestNear,
+    leftDistLabel,
+    centerDistLabel,
+    rightDistLabel,
+    detectedZones,
     alertLabel,
     envIcon,
     envLabel,
@@ -208,23 +211,34 @@ const DashboardScreen: React.FC = () => {
         {/* ── Sensor Grid ─────────────────────────────────────────────────── */}
         <SectionHeader title="Sensor Telemetry" icon="📡" />
 
-        {/* Row 1: Front + Side distance */}
-        <View className="flex-row gap-x-3 mb-3">
+        {/* Row 1: 3 Ultrasonic zones (Left, Center, Right) */}
+        <View className="flex-row gap-x-2.5 mb-3">
           <TelemetryCard
-            icon="🚪"
-            title="Front Door"
-            value={frontDistLabel}
-            subtitle="Ultrasonic distance"
-            isAlert={isGuestNearFront}
+            icon="⬅️"
+            title="Left (L)"
+            value={leftDistLabel}
+            subtitle="Ultrasonic"
+            isAlert={isGuestNearLeft}
             alertLabel={alertLabel}
+            compact
           />
           <TelemetryCard
-            icon="↔️"
-            title="Side Area"
-            value={sideDistLabel}
-            subtitle="Ultrasonic distance"
-            isAlert={isGuestNearSide}
+            icon="🚪"
+            title="Center"
+            value={centerDistLabel}
+            subtitle="Ultrasonic"
+            isAlert={isGuestNearCenter}
             alertLabel={alertLabel}
+            compact
+          />
+          <TelemetryCard
+            icon="➡️"
+            title="Right (R)"
+            value={rightDistLabel}
+            subtitle="Ultrasonic"
+            isAlert={isGuestNearRight}
+            alertLabel={alertLabel}
+            compact
           />
         </View>
 
@@ -277,6 +291,25 @@ const DashboardScreen: React.FC = () => {
               }}
             >
               Buzzer {telemetry.buzzer_on ? 'ON' : 'OFF'}
+            </Text>
+          </View>
+
+          <View
+            className="flex-row items-center gap-x-1.5 rounded-full px-3 py-1.5"
+            style={{
+              backgroundColor: isAnyGuestNear ? colors.dangerLight : colors.surface,
+              borderColor: colors.border,
+              borderWidth: 1,
+            }}
+          >
+            <Text className="text-sm">{isAnyGuestNear ? '🚶' : '✅'}</Text>
+            <Text
+              className="text-xs font-bold"
+              style={{
+                color: isAnyGuestNear ? colors.danger : colors.textMuted,
+              }}
+            >
+              {isAnyGuestNear ? `Guest: ${detectedZones.join(', ')}` : 'Area Clear'}
             </Text>
           </View>
         </View>

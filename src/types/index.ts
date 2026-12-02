@@ -20,10 +20,16 @@ export interface MqttConfig {
 export type SystemMode = 'AUTO' | 'MANUAL';
 
 export interface PorchTelemetry {
-  /** Distance from front-door ultrasonic sensor (cm) */
-  dist_front: number;
-  /** Distance from side-area ultrasonic sensor (cm) */
-  dist_side: number;
+  /** Distance from left ultrasonic sensor (cm), -1 when out of range */
+  dist_left: number;
+  /** Distance from center ultrasonic sensor (cm), -1 when out of range */
+  dist_center: number;
+  /** Distance from right ultrasonic sensor (cm), -1 when out of range */
+  dist_right: number;
+  /** Legacy front distance alias (cm) */
+  dist_front?: number;
+  /** Legacy closest side distance alias (cm) */
+  dist_side?: number;
   /** Raw LDR value (0-1023) */
   light_val: number;
   /** True when LDR detects night conditions */

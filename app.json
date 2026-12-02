@@ -37,6 +37,16 @@
     "scheme": "smartporch",
     "experiments": {
       "typedRoutes": true
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "85b62780-b60a-44ed-aabc-5d18bb924c26"
+      }
     }
   }
 }

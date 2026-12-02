@@ -27,19 +27,44 @@ PubSubClient mqttClient(espClient);
 Preferences preferences;
 
 // ===================================
-// PIN HARDWARE
+// PIN HARDWARE & PANDUAN WIRING ENCLOSURE TRAPESIUM (ESP32 DevKit V1)
 // ===================================
-#define LDR_AO 34
-#define LDR_DO 27
+// Posisi ESP32 di tutup belakang: HORIZONTAL, port USB di KIRI (X=-64),
+// pin menghadap ke depan (ke dalam box). Semua jalur urut Kiri -> Kanan
+// sehingga tidak ada kabel sensor yang saling menyilang:
+//
+// [BARIS ATAS ESP32 (Urutan fisik dari KIRI/USB ke KANAN/Antena)]
+//   VIN(5V) -> Project Board Mini (Rail +5V untuk 3x VCC HC-SR04)
+//   GND     -> Project Board Mini (Rail GND bersama semua sensor & aktuator)
+//   GPIO 14 -> US Kiri   TRIG  (paling kiri, lurus ke panel miring Kiri "L")
+//   GPIO 27 -> US Kiri   ECHO
+//   GPIO 26 -> US Tengah TRIG  (tengah, lurus ke panel depan Tengah)
+//   GPIO 25 -> US Tengah ECHO
+//   GPIO 33 -> US Kanan  TRIG  (kanan, arah ke panel miring Kanan "R")
+//   GPIO 32 -> US Kanan  ECHO
+//   GPIO 35 -> LDR DO          (ujung kanan, dekat posisi LDR di X=0)
+//   GPIO 34 -> LDR AO          (ADC1 - aman saat WiFi aktif)
+//
+// [BARIS BAWAH ESP32 (Urutan fisik dari KIRI/USB ke KANAN/Antena)]
+//   3V3     -> VCC modul LDR   (langsung ke LDR atau rail 3.3V terpisah)
+//   GND     -> Project Board Mini (Rail GND bersama)
+//   GPIO 22 -> LED (+)         (ujung kanan, lurus naik ke LED di X=-2)
+//   GPIO 23 -> BUZZER (+)      (paling kanan, lurus naik ke Buzzer di X=+18)
+// ===================================
+#define TRIG_LEFT   14
+#define ECHO_LEFT   27
 
-#define TRIG1 5
-#define ECHO1 18
+#define TRIG_CENTER 26
+#define ECHO_CENTER 25
 
-#define TRIG2 25
-#define ECHO2 26
+#define TRIG_RIGHT  33
+#define ECHO_RIGHT  32
 
-#define LED 22
-#define BUZZER 23
+#define LDR_DO      35
+#define LDR_AO      34
+
+#define LED         22
+#define BUZZER      23
 
 // ===================================
 // STATUS & MODE SISTEM
@@ -49,17 +74,20 @@ bool manualRelayState = false;
 bool panicBuzzer = false;
 
 // BATAS JARAK & CAHAYA (Dapat diubah via app Settings)
-float batas1 = 60.0;
-float batas2 = 60.0;
+float batasKiri   = 60.0;
+float batasTengah = 60.0;
+float batasKanan  = 60.0;
 int thresholdLight = 400;
 
-// KALIBRASI SENSOR
-float koreksi1 = 0.0;
-float koreksi2 = 0.0;
+// KALIBRASI SENSOR (Offset dalam cm)
+float koreksiKiri   = 0.0;
+float koreksiTengah = 0.0;
+float koreksiKanan  = 0.0;
 
 // PENYIMPANAN DATA SENSOR
-float jarak1 = -1;
-float jarak2 = -1;
+float jarakKiri   = -1;
+float jarakTengah = -1;
+float jarakKanan  = -1;
 int nilaiLDR = 0;
 bool isNight = false;
 bool relayState = false;
@@ -73,7 +101,8 @@ unsigned long waktuLDR = 0;
 unsigned long waktuLastMqttRetry = 0;
 unsigned long waktuLastWifiRetry = 0;
 
-bool giliranSensor1 = true;
+// Urutan pembacaan bergantian: 0 = Kiri, 1 = Tengah, 2 = Kanan
+uint8_t giliranSensor = 0;
 
 // Forward declaration
 void kirimTelemetri();
@@ -138,25 +167,26 @@ float bacaJarak(int trig, int echo) {
 }
 
 // ===================================
-// FUNGSI SUARA ALARM
+// FUNGSI SUARA ALARM (3 SENSOR: KIRI, TENGAH, KANAN)
 // ===================================
-void suaraAlarm(bool deteksi1, bool deteksi2, bool panic) {
+void suaraAlarm(bool deteksiKiri, bool deteksiTengah, bool deteksiKanan, bool panic) {
   unsigned long sekarang = millis();
   int frekuensi = 0;
+  int jumlahDeteksi = (deteksiKiri ? 1 : 0) + (deteksiTengah ? 1 : 0) + (deteksiKanan ? 1 : 0);
 
   // PANIC BUTTON DARI APP
   if (panic) {
     unsigned long fase = sekarang % 400;
     frekuensi = (fase < 200) ? 2200 : 1500;
   }
-  // KEDUA SENSOR: SIRENE NAIK TURUN
-  else if (deteksi1 && deteksi2) {
+  // MULTI SENSOR (>= 2 SENSOR TERDETEKSI): SIRENE NAIK TURUN
+  else if (jumlahDeteksi >= 2) {
     unsigned long fase = sekarang % 1200;
     int langkah = (fase < 600) ? (fase / 30) : ((1200 - fase) / 30);
     frekuensi = 900 + langkah * 70;
   }
-  // SENSOR 1 (FRONT DOOR): DUA BUNYI PENDEK
-  else if (deteksi1) {
+  // SENSOR TENGAH (FRONT CENTER): DUA BUNYI PENDEK
+  else if (deteksiTengah) {
     unsigned long fase = sekarang % 900;
     if (fase < 120) {
       frekuensi = 900;
@@ -164,8 +194,8 @@ void suaraAlarm(bool deteksi1, bool deteksi2, bool panic) {
       frekuensi = 1200;
     }
   }
-  // SENSOR 2 (SIDE AREA): TIGA NADA MENINGKAT
-  else if (deteksi2) {
+  // SENSOR KIRI (LEFT AREA): TIGA NADA MENINGKAT
+  else if (deteksiKiri) {
     unsigned long fase = sekarang % 1000;
     if (fase < 120) {
       frekuensi = 1300;
@@ -173,6 +203,17 @@ void suaraAlarm(bool deteksi1, bool deteksi2, bool panic) {
       frekuensi = 1600;
     } else if (fase >= 380 && fase < 500) {
       frekuensi = 2000;
+    }
+  }
+  // SENSOR KANAN (RIGHT AREA): TIGA NADA MENURUN
+  else if (deteksiKanan) {
+    unsigned long fase = sekarang % 1000;
+    if (fase < 120) {
+      frekuensi = 1900;
+    } else if (fase >= 190 && fase < 310) {
+      frekuensi = 1500;
+    } else if (fase >= 380 && fase < 500) {
+      frekuensi = 1100;
     }
   }
 
@@ -189,6 +230,11 @@ void suaraAlarm(bool deteksi1, bool deteksi2, bool panic) {
   }
 }
 
+// Helper pembulatan jarak 1 desimal (mengembalikan -1 jika tidak valid)
+float formatJarak(float jarak) {
+  return (jarak >= 0) ? round(jarak * 10.0) / 10.0 : -1;
+}
+
 // ===================================
 // PUBLISH TELEMETRI KE APP
 // ===================================
@@ -196,18 +242,31 @@ void kirimTelemetri() {
   if (!mqttClient.connected()) return;
   waktuTelemetry = millis(); // Reset timer agar tidak dobel kirim dalam loop
 
-  JsonDocument doc;
-  doc["dist_front"] = (jarak1 >= 0) ? round(jarak1 * 10.0) / 10.0 : -1;
-  doc["dist_side"]  = (jarak2 >= 0) ? round(jarak2 * 10.0) / 10.0 : -1;
-  doc["light_val"]  = nilaiLDR;
-  doc["is_night"]   = isNight;
-  doc["mode"]       = systemMode;
-  doc["relay_on"]   = relayState;
-  doc["buzzer_on"]  = buzzerActive;
-  doc["th_dist"]    = batas1;
-  doc["th_light"]   = thresholdLight;
+  // Jarak terdekat sisi kiri/kanan (untuk kompatibilitas field dist_side lama)
+  float jarakSamping = -1;
+  if (jarakKiri >= 0 && jarakKanan >= 0) {
+    jarakSamping = min(jarakKiri, jarakKanan);
+  } else if (jarakKiri >= 0) {
+    jarakSamping = jarakKiri;
+  } else if (jarakKanan >= 0) {
+    jarakSamping = jarakKanan;
+  }
 
-  char buffer[256];
+  JsonDocument doc;
+  doc["dist_left"]   = formatJarak(jarakKiri);
+  doc["dist_center"] = formatJarak(jarakTengah);
+  doc["dist_right"]  = formatJarak(jarakKanan);
+  doc["dist_front"]  = formatJarak(jarakTengah);
+  doc["dist_side"]   = formatJarak(jarakSamping);
+  doc["light_val"]   = nilaiLDR;
+  doc["is_night"]    = isNight;
+  doc["mode"]        = systemMode;
+  doc["relay_on"]    = relayState;
+  doc["buzzer_on"]   = buzzerActive;
+  doc["th_dist"]     = batasTengah;
+  doc["th_light"]    = thresholdLight;
+
+  char buffer[384];
   serializeJson(doc, buffer);
 
   mqttClient.publish(TOPIC_TELEMETRY, buffer);
@@ -283,8 +342,9 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
     // Kalibrasi Ambang Batas Jarak Tamu
     if (doc["threshold_dist"].is<float>()) {
       float d = doc["threshold_dist"].as<float>();
-      batas1 = d;
-      batas2 = d;
+      batasKiri   = d;
+      batasTengah = d;
+      batasKanan  = d;
       preferences.putFloat("th_dist", d);
       Serial.print(">> Ambang batas jarak disimpan: ");
       Serial.println(d);
@@ -349,18 +409,25 @@ void setup() {
   systemMode = preferences.getString("mode", "AUTO");
   manualRelayState = preferences.getBool("relay", false);
   float savedDist = preferences.getFloat("th_dist", 60.0);
-  batas1 = savedDist;
-  batas2 = savedDist;
+  batasKiri   = savedDist;
+  batasTengah = savedDist;
+  batasKanan  = savedDist;
   thresholdLight = preferences.getInt("th_light", 400);
 
   pinMode(LDR_AO, INPUT);
   pinMode(LDR_DO, INPUT);
 
-  pinMode(TRIG1, OUTPUT);
-  pinMode(ECHO1, INPUT);
+  pinMode(TRIG_LEFT, OUTPUT);
+  pinMode(ECHO_LEFT, INPUT);
+  digitalWrite(TRIG_LEFT, LOW);
 
-  pinMode(TRIG2, OUTPUT);
-  pinMode(ECHO2, INPUT);
+  pinMode(TRIG_CENTER, OUTPUT);
+  pinMode(ECHO_CENTER, INPUT);
+  digitalWrite(TRIG_CENTER, LOW);
+
+  pinMode(TRIG_RIGHT, OUTPUT);
+  pinMode(ECHO_RIGHT, INPUT);
+  digitalWrite(TRIG_RIGHT, LOW);
 
   pinMode(LED, OUTPUT);
   pinMode(BUZZER, OUTPUT);
@@ -368,10 +435,10 @@ void setup() {
   digitalWrite(LED, LOW);
   noTone(BUZZER);
 
-  Serial.println("\n=== SMART PORCH SYSTEM AKTIF ===");
+  Serial.println("\n=== SMART PORCH SYSTEM AKTIF (3 ULTRASONIK) ===");
   Serial.println("Mode awal: " + systemMode);
   Serial.print("Ambang Jarak: ");
-  Serial.print(batas1);
+  Serial.print(batasTengah);
   Serial.print(" cm | Ambang Cahaya: ");
   Serial.println(thresholdLight);
 
@@ -460,55 +527,49 @@ void loop() {
   // Kalibrasi sensitivitas LDR dapat disesuaikan lewat baut potensiometer biru pada modul sensor.
   isNight = (doState == HIGH);
 
-  // 3. Sensor Ultrasonik (Bergantian non-blocking setiap 70ms)
-  if (sekarang - waktuSensor >= 70) {
+  // 3. Sensor Ultrasonik (Bergantian non-blocking setiap 60ms agar tidak crosstalk)
+  if (sekarang - waktuSensor >= 60) {
     waktuSensor = sekarang;
 
-    if (giliranSensor1) {
-      float hasil = bacaJarak(TRIG1, ECHO1);
-      jarak1 = (hasil >= 0) ? hasil + koreksi1 : -1;
+    if (giliranSensor == 0) {
+      float hasil = bacaJarak(TRIG_LEFT, ECHO_LEFT);
+      jarakKiri = (hasil >= 0) ? hasil + koreksiKiri : -1;
+    } else if (giliranSensor == 1) {
+      float hasil = bacaJarak(TRIG_CENTER, ECHO_CENTER);
+      jarakTengah = (hasil >= 0) ? hasil + koreksiTengah : -1;
     } else {
-      float hasil = bacaJarak(TRIG2, ECHO2);
-      jarak2 = (hasil >= 0) ? hasil + koreksi2 : -1;
+      float hasil = bacaJarak(TRIG_RIGHT, ECHO_RIGHT);
+      jarakKanan = (hasil >= 0) ? hasil + koreksiKanan : -1;
     }
 
-    giliranSensor1 = !giliranSensor1;
+    giliranSensor = (giliranSensor + 1) % 3;
   }
 
-  // 4. Deteksi Objek
-  bool deteksi1 = (jarak1 >= 2 && jarak1 <= batas1);
-  bool deteksi2 = (jarak2 >= 2 && jarak2 <= batas2);
+  // 4. Deteksi Objek (Kiri, Tengah, Kanan)
+  bool deteksiKiri   = (jarakKiri >= 2 && jarakKiri <= batasKiri);
+  bool deteksiTengah = (jarakTengah >= 2 && jarakTengah <= batasTengah);
+  bool deteksiKanan  = (jarakKanan >= 2 && jarakKanan <= batasKanan);
 
-  // 5. Kontrol Mode: AUTO vs MANUAL
+  // 5. Kontrol Mode Lampu (AUTO vs MANUAL hanya memengaruhi LED)
   if (systemMode == "AUTO") {
     // Mode Otomatis: Lampu teras otomatis menyala saat gelap (LDR)
     relayState = isNight;
-    digitalWrite(LED, relayState ? HIGH : LOW);
-
-    // Alarm berbunyi saat mendeteksi tamu / objek atau tombol panic ditekan
-    suaraAlarm(deteksi1, deteksi2, panicBuzzer);
   } else {
-    // Mode Manual: Dikontrol manual dari tombol switch di aplikasi
+    // Mode Manual: Lampu dikontrol manual dari tombol switch di aplikasi
     relayState = manualRelayState;
-    digitalWrite(LED, relayState ? HIGH : LOW);
-
-    // Buzzer dikontrol via Panic / Manual Buzzer
-    if (panicBuzzer) {
-      tone(BUZZER, 2000);
-      buzzerActive = true;
-    } else {
-      noTone(BUZZER);
-      buzzerActive = false;
-    }
   }
+  digitalWrite(LED, relayState ? HIGH : LOW);
 
-  // 6. Kirim Telemetri ke App via MQTT (Setiap 1 detik)
+  // 6. Alarm Buzzer (Selalu aktif otomatis untuk 3 sensor & tombol panic di kedua mode)
+  suaraAlarm(deteksiKiri, deteksiTengah, deteksiKanan, panicBuzzer);
+
+  // 7. Kirim Telemetri ke App via MQTT (Setiap 1 detik)
   if (sekarang - waktuTelemetry >= 1000) {
     waktuTelemetry = sekarang;
     kirimTelemetri();
   }
 
-  // 7. Serial Monitor Debugging (Setiap 1 detik)
+  // 8. Serial Monitor Debugging (Setiap 1 detik)
   if (sekarang - waktuSerial >= 1000) {
     waktuSerial = sekarang;
 
@@ -525,10 +586,12 @@ void loop() {
     Serial.print(" | Buzzer: ");
     Serial.println(buzzerActive ? "ON" : "OFF");
 
-    Serial.print("Jarak Depan (S1): ");
-    Serial.print(jarak1);
-    Serial.print(" cm | Jarak Samping (S2): ");
-    Serial.print(jarak2);
+    Serial.print("Jarak -> Kiri: ");
+    Serial.print(jarakKiri);
+    Serial.print(" cm | Tengah: ");
+    Serial.print(jarakTengah);
+    Serial.print(" cm | Kanan: ");
+    Serial.print(jarakKanan);
     Serial.println(" cm");
 
     Serial.print("Sensor LDR: ");
