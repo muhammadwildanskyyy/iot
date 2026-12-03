@@ -26,6 +26,7 @@ import {
 import { usePorchTelemetry } from '@/hooks/usePorchTelemetry';
 import { usePorchControls }  from '@/hooks/usePorchControls';
 import { useTheme }          from '@/hooks/useTheme';
+import { SMARTPORCH_DEMO, SMARTPORCH_LAPTOP_TEST } from '@/constants';
 
 // Components
 import { StatusBadge }     from '@/components/StatusBadge';
@@ -34,6 +35,9 @@ import { ModeToggle }      from '@/components/ModeToggle';
 import { ToggleSwitch }    from '@/components/ToggleSwitch';
 import { PanicButton }     from '@/components/PanicButton';
 import { SectionHeader }   from '@/components/SectionHeader';
+import { WizLightControls } from '@/components/WizLightControls';
+import { PorchDemoControls } from '@/components/PorchDemoControls';
+import { LaptopWizScreen } from '@/screens/LaptopWizScreen';
 
 import type { SystemMode } from '@/types';
 
@@ -67,10 +71,11 @@ const DashboardScreen: React.FC = () => {
   const {
     currentMode,
     relayOn,
-    buzzerOn,
     isRelayControllable,
     setMode,
     toggleRelay,
+    setLampSettings,
+    setDemoScene,
     pressPanic,
     releasePanic,
   } = usePorchControls();
@@ -78,6 +83,7 @@ const DashboardScreen: React.FC = () => {
   const formattedTime = lastUpdated
     ? lastUpdated.toLocaleTimeString()
     : 'No data yet';
+  const hasWizTelemetry = telemetry.lamp_count !== undefined || telemetry.lamp_online !== undefined;
 
   // ── Render ────────────────────────────────────────────────────────────────
   return (
@@ -169,7 +175,9 @@ const DashboardScreen: React.FC = () => {
                     : colors.danger,
                 }}
               >
-                {isDeviceOnline
+                {SMARTPORCH_DEMO
+                  ? 'Mode simulasi'
+                  : isDeviceOnline
                   ? '⚡ ESP32 Terhubung & Streaming'
                   : connectionStatus === 'connected'
                   ? '⏳ Menunggu Koneksi ESP32...'
@@ -180,7 +188,9 @@ const DashboardScreen: React.FC = () => {
                 numberOfLines={1}
                 style={{ color: colors.textMuted }}
               >
-                {isDeviceOnline
+                {SMARTPORCH_DEMO
+                  ? 'Data sensor dan lampu berasal dari simulasi lokal.'
+                  : isDeviceOnline
                   ? `Data real-time aktif (${formattedTime})`
                   : connectionStatus === 'connected'
                   ? 'Cloud Broker OK. Hubungkan ESP32 ke WiFi.'
@@ -203,10 +213,12 @@ const DashboardScreen: React.FC = () => {
                 color: isDeviceOnline ? colors.success : colors.warning,
               }}
             >
-              {isDeviceOnline ? 'ONLINE' : 'OFFLINE'}
+              {SMARTPORCH_DEMO ? 'LOKAL' : isDeviceOnline ? 'ONLINE' : 'OFFLINE'}
             </Text>
           </View>
         </View>
+
+        {SMARTPORCH_DEMO && <PorchDemoControls telemetry={telemetry} onSceneChange={setDemoScene} />}
 
         {/* ── Sensor Grid ─────────────────────────────────────────────────── */}
         <SectionHeader title="Sensor Telemetry" icon="📡" />
@@ -271,7 +283,7 @@ const DashboardScreen: React.FC = () => {
                 color: telemetry.relay_on ? colors.accent : colors.textMuted,
               }}
             >
-              Light {telemetry.relay_on ? 'ON' : 'OFF'}
+              {hasWizTelemetry ? 'Target lampu' : 'Light'} {telemetry.relay_on ? 'ON' : 'OFF'}
             </Text>
           </View>
 
@@ -334,10 +346,10 @@ const DashboardScreen: React.FC = () => {
         {/* Relay toggle */}
         <View className="mb-6">
           <ToggleSwitch
-            label="Porch Light (Relay)"
+            label="Lampu teras"
             value={relayOn}
             onToggle={toggleRelay}
-            disabled={false}
+            disabled={connectionStatus !== 'connected'}
             hint={
               !isRelayControllable
                 ? 'Mode AUTO (Geser untuk beralih ke MANUAL)'
@@ -345,6 +357,10 @@ const DashboardScreen: React.FC = () => {
             }
           />
         </View>
+
+        {hasWizTelemetry && (
+          <WizLightControls telemetry={telemetry} isDeviceOnline={isDeviceOnline} onSet={setLampSettings} />
+        )}
 
         {/* ── Panic Button ─────────────────────────────────────────────────── */}
         <SectionHeader title="Emergency" icon="🚨" />
@@ -355,4 +371,4 @@ const DashboardScreen: React.FC = () => {
   );
 };
 
-export default DashboardScreen;
+export default SMARTPORCH_LAPTOP_TEST ? LaptopWizScreen : DashboardScreen;

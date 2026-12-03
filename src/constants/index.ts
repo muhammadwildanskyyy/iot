@@ -1,15 +1,18 @@
 import type { MqttConfig, PorchConfig, PorchTelemetry } from '@/types';
 
+export const SMARTPORCH_LAPTOP_TEST = process.env.EXPO_PUBLIC_SMARTPORCH_LAPTOP_TEST === '1';
+export const SMARTPORCH_DEMO = !SMARTPORCH_LAPTOP_TEST && process.env.EXPO_PUBLIC_SMARTPORCH_DEMO === '1';
+
 // ─────────────────────────────────────────────────────────────────────────────
 // MQTT Broker credentials — replace with your real Cloud MQTT credentials
 // ─────────────────────────────────────────────────────────────────────────────
 export const MQTT_CONFIG: MqttConfig = {
-  brokerUrl: 'broker.hivemq.com', // e.g. 'your-id.hivemq.cloud'
-  port: 8884,                      // WSS port (HiveMQ public: 8884, standard TLS WS)
+  brokerUrl: SMARTPORCH_LAPTOP_TEST ? '127.0.0.1' : 'broker.hivemq.com',
+  port: SMARTPORCH_LAPTOP_TEST ? 8092 : 8884,
   clientId: `smartporch_${Math.random().toString(16).slice(2, 8)}`,
   username: '',                    // Your MQTT username
   password: '',                    // Your MQTT password
-  useSSL: true,                    // Set false for plain ws://
+  useSSL: !SMARTPORCH_LAPTOP_TEST,
 };
 
 // ─────────────────────────────────────────────────────────────────────────────

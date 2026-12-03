@@ -6,6 +6,7 @@
 
 import React from 'react';
 import { View, Text } from 'react-native';
+import { SMARTPORCH_DEMO, SMARTPORCH_LAPTOP_TEST } from '@/constants';
 import type { MqttConnectionStatus } from '@/types';
 
 import { useTheme } from '@/hooks/useTheme';
@@ -27,15 +28,19 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
   let labelColor = 'text-yellow-500';
   let labelText = 'Connecting…';
 
-  if (status === 'connected') {
+  if (SMARTPORCH_DEMO) {
+    dotColor = 'bg-emerald-500';
+    labelColor = 'text-emerald-500';
+    labelText = 'Simulasi';
+  } else if (status === 'connected') {
     if (isDeviceOnline === true) {
       dotColor = 'bg-emerald-500';
       labelColor = 'text-emerald-500';
-      labelText = 'ESP32 Online';
+      labelText = SMARTPORCH_LAPTOP_TEST ? 'WiZ terhubung' : 'ESP32 Online';
     } else if (isDeviceOnline === false) {
       dotColor = 'bg-amber-400';
       labelColor = 'text-amber-500';
-      labelText = 'ESP32 Offline';
+      labelText = SMARTPORCH_LAPTOP_TEST ? 'Menunggu WiZ' : 'ESP32 Offline';
     } else {
       dotColor = 'bg-emerald-500';
       labelColor = 'text-emerald-500';

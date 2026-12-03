@@ -35,7 +35,7 @@ import { SectionHeader }  from '@/components/SectionHeader';
 import { StatusBadge }    from '@/components/StatusBadge';
 
 // Constants
-import { SLIDER_RANGES } from '@/constants';
+import { SLIDER_RANGES, SMARTPORCH_DEMO, SMARTPORCH_LAPTOP_TEST } from '@/constants';
 import type { MqttConnectionStatus } from '@/types';
 import type { ThemeMode } from '@/constants/theme';
 
@@ -58,20 +58,24 @@ const SettingsScreen: React.FC = () => {
 
   const handleSave = async () => {
     await saveConfig();
+    if (SMARTPORCH_DEMO) {
+      Alert.alert('Konfigurasi simulasi', 'Kalibrasi diterapkan untuk sesi simulasi ini.');
+      return;
+    }
     if (connectionStatus !== 'connected') {
       Alert.alert(
         '💾 Tersimpan di Perangkat',
-        'Kalibrasi berhasil disimpan di memori aplikasi. Kalibrasi akan langsung dikirim ke ESP32 begitu MQTT terhubung.',
+        'Kalibrasi tersimpan di aplikasi. Tekan Simpan lagi saat ESP32 dan MQTT terhubung.',
       );
       return;
     }
     if (!isDeviceOnline) {
       Alert.alert(
-        '✅ Disimpan ke Cloud',
-        'Konfigurasi berhasil disimpan dan dipublish ke broker MQTT. ESP32 akan langsung menerapkannya saat online.',
+        '✅ Konfigurasi Dikirim',
+        'Konfigurasi tersimpan di aplikasi dan dikirim melalui MQTT. Tekan Simpan lagi saat ESP32 terhubung.',
       );
     } else {
-      Alert.alert('✅ Kalibrasi Diterapkan', 'Konfigurasi berhasil disimpan dan langsung aktif di ESP32.');
+      Alert.alert('✅ Konfigurasi Dikirim', 'Kalibrasi tersimpan di aplikasi dan dikirim ke ESP32 melalui MQTT.');
     }
   };
 
@@ -196,7 +200,9 @@ const SettingsScreen: React.FC = () => {
             className="text-xs leading-5"
             style={{ color: colors.textSecondary }}
           >
-            Ambang batas ini dikirim ke ESP32 via MQTT. Saat status "Ada Orang" (HOME), jarak terdeteksi dianggap sebagai tamu ramah. Saat status "Tidak Ada Orang" (AWAY), objek yang mendekati teras memicu peringatan penyusup.
+            {SMARTPORCH_DEMO
+              ? 'Ambang jarak diterapkan ke sensor dan buzzer virtual dalam sesi simulasi ini.'
+              : 'Ambang batas ini dikirim ke ESP32 via MQTT. Saat status "Ada Orang" (HOME), jarak terdeteksi dianggap sebagai tamu ramah. Saat status "Tidak Ada Orang" (AWAY), objek yang mendekati teras memicu peringatan penyusup.'}
           </Text>
         </View>
 
@@ -262,7 +268,7 @@ const SettingsScreen: React.FC = () => {
         </View>
 
         {/* ── Light Threshold ──────────────────────────────────────────────── */}
-        <SectionHeader title="Night Mode" icon="🌙" />
+        <SectionHeader title="Sensor Cahaya" icon="🌙" />
 
         <View
           className="rounded-2xl p-5 mb-6 border"
@@ -277,7 +283,7 @@ const SettingsScreen: React.FC = () => {
               className="text-sm font-semibold"
               style={{ color: colors.textPrimary }}
             >
-              Night Light Threshold
+              Referensi LDR Analog
             </Text>
             <View
               className="rounded-lg px-3 py-1"
@@ -296,7 +302,7 @@ const SettingsScreen: React.FC = () => {
             className="text-xs mb-4"
             style={{ color: colors.textMuted }}
           >
-            LDR raw value (0 = dark, 1023 = bright). Night mode activates below this.
+            Nilai referensi analog disimpan untuk kalibrasi. Mode AUTO mendeteksi gelap dari keluaran digital LDR saat HIGH.
           </Text>
 
           <Slider
@@ -314,10 +320,10 @@ const SettingsScreen: React.FC = () => {
           {/* Range labels */}
           <View className="flex-row justify-between">
             <Text className="text-xs" style={{ color: colors.textMuted }}>
-              0 (Dark)
+              0
             </Text>
             <Text className="text-xs" style={{ color: colors.textMuted }}>
-              1023 (Bright)
+              1023
             </Text>
           </View>
         </View>
@@ -358,7 +364,7 @@ const SettingsScreen: React.FC = () => {
                   className="text-[10px] font-black uppercase tracking-wider"
                   style={{ color: colors.success }}
                 >
-                  ✅ TERSIMPAN & AKTIF
+                  ✅ TERSIMPAN
                 </Text>
               </View>
             )}
@@ -374,7 +380,7 @@ const SettingsScreen: React.FC = () => {
           >
             <View className="flex-row justify-between py-1 border-b" style={{ borderColor: colors.borderLight }}>
               <Text className="text-xs font-semibold" style={{ color: colors.textSecondary }}>Parameter</Text>
-              <Text className="text-xs font-semibold" style={{ color: colors.textSecondary }}>Aktif (Tersimpan)</Text>
+              <Text className="text-xs font-semibold" style={{ color: colors.textSecondary }}>Tersimpan</Text>
               <Text className="text-xs font-semibold" style={{ color: colors.accent }}>Draft Slider</Text>
             </View>
             <View className="flex-row justify-between py-1.5 border-b" style={{ borderColor: colors.borderLight }}>
@@ -383,7 +389,7 @@ const SettingsScreen: React.FC = () => {
               <Text className="text-xs font-bold" style={{ color: colors.accent }}>{pendingConfig.threshold_dist} cm</Text>
             </View>
             <View className="flex-row justify-between py-1.5">
-              <Text className="text-xs" style={{ color: colors.textPrimary }}>Batas Malam LDR</Text>
+              <Text className="text-xs" style={{ color: colors.textPrimary }}>Referensi LDR</Text>
               <Text className="text-xs font-bold" style={{ color: colors.success }}>{savedConfig.threshold_light}</Text>
               <Text className="text-xs font-bold" style={{ color: colors.warning }}>{pendingConfig.threshold_light}</Text>
             </View>
@@ -393,9 +399,11 @@ const SettingsScreen: React.FC = () => {
             className="text-[11px] leading-4"
             style={{ color: colors.textMuted }}
           >
-            {hasUnsavedChanges
-              ? 'Nilai slider di atas belum diimplementasikan. Tekan tombol di bawah untuk menyimpan dan menerapkannya.'
-              : 'Kalibrasi saat ini sudah aktif dan akan selalu menjadi default saat aplikasi dibuka ulang.'}
+            {SMARTPORCH_DEMO
+              ? 'Nilai kalibrasi berlaku selama sesi simulasi ini.'
+              : hasUnsavedChanges
+              ? 'Tekan tombol di bawah untuk menyimpan nilai slider dan mengirimnya saat MQTT terhubung.'
+              : 'Nilai tersimpan akan dimuat saat aplikasi dibuka ulang.'}
           </Text>
 
           {/* Tombol Revert / Batal jika ada perubahan belum disimpan */}
@@ -436,9 +444,7 @@ const SettingsScreen: React.FC = () => {
                 color: hasUnsavedChanges ? '#ffffff' : colors.textPrimary,
               }}
             >
-              {hasUnsavedChanges
-                ? '💾  Simpan & Terapkan Kalibrasi'
-                : '✅  Kalibrasi Tersimpan & Aktif'}
+              💾  Simpan & Kirim Kalibrasi
             </Text>
           </View>
         </Pressable>
@@ -447,4 +453,16 @@ const SettingsScreen: React.FC = () => {
   );
 };
 
-export default SettingsScreen;
+function LaptopWizSettings() {
+  const { colors } = useTheme();
+  return (
+    <SafeAreaView className="flex-1 px-4 pt-4" style={{ backgroundColor: colors.background }}>
+      <Text className="text-2xl font-black mb-3" style={{ color: colors.textPrimary }}>Pengaturan</Text>
+      <Text className="text-sm" style={{ color: colors.textSecondary }}>
+        Kontrol lampu tersedia di Dashboard. Pengaturan sensor tersedia saat ESP32 terhubung.
+      </Text>
+    </SafeAreaView>
+  );
+}
+
+export default SMARTPORCH_LAPTOP_TEST ? LaptopWizSettings : SettingsScreen;

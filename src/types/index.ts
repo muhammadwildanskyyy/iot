@@ -19,7 +19,27 @@ export interface MqttConfig {
 
 export type SystemMode = 'AUTO' | 'MANUAL';
 
-export interface PorchTelemetry {
+export interface LampColor {
+  r: number;
+  g: number;
+  b: number;
+}
+
+export interface LampSettings {
+  /** Target brightness, 10–100 percent. */
+  brightness?: number;
+  /** Target RGB channels, each 0–255. */
+  color?: LampColor;
+  /** Target white temperature, 2700–6500 K. */
+  temperature?: number;
+}
+
+export interface LampStatus {
+  online: boolean;
+  actual_on: boolean | null;
+}
+
+export interface PorchTelemetry extends LampSettings {
   /** Distance from left ultrasonic sensor (cm), -1 when out of range */
   dist_left: number;
   /** Distance from center ultrasonic sensor (cm), -1 when out of range */
@@ -36,20 +56,25 @@ export interface PorchTelemetry {
   is_night: boolean;
   /** Current system mode */
   mode: SystemMode;
-  /** Whether the porch relay/light is currently ON */
+  /** Desired porch light power and legacy LED indicator state */
   relay_on: boolean;
   /** Whether the buzzer is currently active */
   buzzer_on: boolean;
   /** Calibration saved on device (optional in telemetry) */
   th_dist?: number;
   th_light?: number;
+  /** Optional on firmware that reports WiZ status */
+  lamp_online?: boolean;
+  lamp_actual_on?: boolean | null;
+  lamp_count?: number;
+  lamps?: LampStatus[];
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Commands — published to `ardan/porch/command`
 // ─────────────────────────────────────────────────────────────────────────────
 
-export interface PorchCommand {
+export interface PorchCommand extends LampSettings {
   mode?: SystemMode;
   relay?: 'ON' | 'OFF';
   buzzer?: 'ON' | 'OFF';
@@ -62,7 +87,7 @@ export interface PorchCommand {
 export interface PorchConfig {
   /** Guest detection threshold in cm */
   threshold_dist: number;
-  /** Night-mode LDR threshold (0-1023) */
+  /** Stored analog LDR reference (0-1023). Digital DO decides AUTO lighting. */
   threshold_light: number;
 }
 

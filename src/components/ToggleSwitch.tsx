@@ -54,6 +54,7 @@ export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
 
       {/* Switch */}
       <Switch
+        accessibilityLabel={label}
         value={value}
         onValueChange={onToggle}
         disabled={disabled}

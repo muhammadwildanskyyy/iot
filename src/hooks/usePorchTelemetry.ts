@@ -98,7 +98,7 @@ export function usePorchTelemetry(): PorchTelemetryHook {
   const alertLabel       = 'GUEST!';
   const envIcon          = isNight ? '🌙' : '☀️';
   const envLabel         = isNight ? 'Night' : 'Day';
-  const envSubtitle      = `LDR: ${telemetry?.light_val ?? 0} (Batas: ${savedConfig?.threshold_light ?? 400})`;
+  const envSubtitle      = `LDR analog: ${telemetry.light_val} · Mode AUTO memakai keluaran digital`;
 
   return {
     telemetry,

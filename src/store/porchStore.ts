@@ -14,7 +14,8 @@ import { create } from 'zustand';
 import { subscribeWithSelector } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { mqttService } from '@/services/mqttClient';
-import { DEFAULT_TELEMETRY, DEFAULT_CONFIG } from '@/constants';
+import { porchDemo, type DemoScene } from '@/services/porchDemo';
+import { DEFAULT_TELEMETRY, DEFAULT_CONFIG, SMARTPORCH_DEMO } from '@/constants';
 import type {
   PorchStore,
   PorchTelemetry,
@@ -29,6 +30,7 @@ import type {
 // ─────────────────────────────────────────────────────────────────────────────
 
 const STORAGE_KEY_CALIBRATION = 'smartporch_calibration_config_v1';
+const transport = SMARTPORCH_DEMO ? porchDemo : mqttService;
 
 const initialState = {
   connectionStatus: 'disconnected' as MqttConnectionStatus,
@@ -62,14 +64,26 @@ export const usePorchStore = create<PorchStore>()(
     // ── Telemetry ───────────────────────────────────────────────────────────
     updateTelemetry: (data: Partial<PorchTelemetry>) => {
       set((state) => {
-        const nextTelemetry = { ...state.telemetry, ...data };
+        const nextTelemetry = {
+          ...state.telemetry,
+          ...data,
+          // WiZ fields describe one firmware snapshot. An omitted field can
+          // indicate a reboot, a different color mode, or older firmware.
+          lamp_online: data.lamp_online,
+          lamp_actual_on: data.lamp_actual_on,
+          lamp_count: data.lamp_count,
+          lamps: data.lamps,
+          brightness: data.brightness,
+          color: data.color,
+          temperature: data.temperature,
+        };
         const now = Date.now();
 
         // 1. Guard against relay switch jitter ("kedut-kedut")
         if (pendingRelayLock) {
           if (data.relay_on !== undefined) {
             if (data.relay_on === pendingRelayLock.target) {
-              // Hardware confirmed our target state: release lock early
+              // The ESP32 accepted the desired state: release lock early.
               pendingRelayLock = null;
             } else if (now < pendingRelayLock.expiry) {
               // Stale in-flight packet with old relay status: suppress flicker
@@ -125,15 +139,12 @@ export const usePorchStore = create<PorchStore>()(
         if (cmd.buzzer !== undefined) {
           nextTelemetry.buzzer_on = cmd.buzzer === 'ON';
         }
-        return {
-          telemetry: nextTelemetry,
-          lastUpdated: new Date(),
-        };
+        return { telemetry: nextTelemetry };
       });
 
       const status = get().connectionStatus;
       if (status === 'connected') {
-        mqttService.publishCommand(cmd);
+        transport.publishCommand(cmd);
       } else {
         console.warn('[PorchStore] publishCommand: updated locally (MQTT not connected:', status, ')');
       }
@@ -146,7 +157,7 @@ export const usePorchStore = create<PorchStore>()(
         console.warn('[PorchStore] publishConfig called while not connected:', status);
         return;
       }
-      mqttService.publishConfig(cfg);
+      transport.publishConfig(cfg);
     },
 
     // ── Pending config local draft mutations ─────────────────────────────────
@@ -170,6 +181,11 @@ export const usePorchStore = create<PorchStore>()(
       // 1. Instantly apply as the active savedConfig
       set({ savedConfig: configToSave });
 
+      if (SMARTPORCH_DEMO) {
+        transport.publishConfig(configToSave);
+        return;
+      }
+
       // 2. Persist to AsyncStorage so reloads remember it
       try {
         await AsyncStorage.setItem(STORAGE_KEY_CALIBRATION, JSON.stringify(configToSave));
@@ -181,7 +197,7 @@ export const usePorchStore = create<PorchStore>()(
       // 3. Publish to ESP32 via MQTT
       const status = get().connectionStatus;
       if (status === 'connected') {
-        mqttService.publishConfig(configToSave);
+        transport.publishConfig(configToSave);
       } else {
         console.warn('[PorchStore] saveCalibration: Saved locally. MQTT not connected:', status);
       }
@@ -224,9 +240,9 @@ export const usePorchStore = create<PorchStore>()(
 // ─────────────────────────────────────────────────────────────────────────────
 export function bootstrapMqttService(): void {
   // Restore persisted calibration immediately on startup
-  usePorchStore.getState().loadSavedCalibration();
+  if (!SMARTPORCH_DEMO) usePorchStore.getState().loadSavedCalibration();
 
-  mqttService.registerCallbacks(
+  transport.registerCallbacks(
     // onTelemetry
     (data: PorchTelemetry) => {
       usePorchStore.getState().updateTelemetry(data);
@@ -237,9 +253,13 @@ export function bootstrapMqttService(): void {
     },
   );
 
-  mqttService.connect();
+  transport.connect();
 }
 
 export function teardownMqttService(): void {
-  mqttService.disconnect();
+  transport.disconnect();
+}
+
+export function setDemoScene(scene: DemoScene): void {
+  if (SMARTPORCH_DEMO) porchDemo.setScene(scene);
 }

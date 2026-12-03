@@ -5,14 +5,14 @@
  * Internally reads the current telemetry mode to enforce AUTO/MANUAL rules.
  *
  * Rules enforced here (business logic stays OUT of components):
- *  - Relay toggle is disabled in AUTO mode
+ *  - The relay command switches to MANUAL when sent from AUTO
  *  - Mode toggle always works
  *  - Buzzer (panic) commands are always available
  */
 
 import { useCallback } from 'react';
-import { usePorchStore } from '@/store/porchStore';
-import type { SystemMode } from '@/types';
+import { setDemoScene, usePorchStore } from '@/store/porchStore';
+import type { LampSettings, SystemMode } from '@/types';
 
 export interface PorchControlsHook {
   // Current mode
@@ -26,6 +26,8 @@ export interface PorchControlsHook {
   // Actions
   setMode:        (mode: SystemMode) => void;
   toggleRelay:    (nextVal?: boolean) => void;
+  setLampSettings: (settings: LampSettings) => void;
+  setDemoScene: typeof setDemoScene;
   pressPanic:     () => void;   // buzzer ON (onPressIn)
   releasePanic:   () => void;   // buzzer OFF (onPressOut)
 }
@@ -36,7 +38,7 @@ export function usePorchControls(): PorchControlsHook {
   const relayOn        = usePorchStore((s) => s.telemetry.relay_on);
   const buzzerOn       = usePorchStore((s) => s.telemetry.buzzer_on);
 
-  // In AUTO mode the ESP32 controls the relay; we disallow manual override
+  // In AUTO mode the ESP32 controls the light until a manual command arrives.
   const isRelayControllable = mode === 'MANUAL';
 
   const setMode = useCallback((newMode: SystemMode) => {
@@ -53,6 +55,10 @@ export function usePorchControls(): PorchControlsHook {
     }
   }, [publishCommand, isRelayControllable, relayOn]);
 
+  const setLampSettings = useCallback((settings: LampSettings) => {
+    publishCommand(settings);
+  }, [publishCommand]);
+
   const pressPanic = useCallback(() => {
     publishCommand({ buzzer: 'ON' });
   }, [publishCommand]);
@@ -68,6 +74,8 @@ export function usePorchControls(): PorchControlsHook {
     isRelayControllable,
     setMode,
     toggleRelay,
+    setLampSettings,
+    setDemoScene,
     pressPanic,
     releasePanic,
   };
